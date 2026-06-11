@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Active mmWave TRX Array Simulator</title>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #0e1117;
+            --sidebar-bg: #262730;
+            --card-bg: #1e1e1e;
+            --text-color: #fafafa;
+            --accent-color: #00e5ff;
+            --border-color: #444;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 350px;
+            min-width: 350px;
+            background-color: var(--sidebar-bg);
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.5);
+        }
+
+        .main {
+            flex-grow: 1;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        h1, h2, h3 { 
+            color: #ffffff; 
+            margin-top: 0;
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .control-group:last-child {
+            border-bottom: none;
+        }
+
+        label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        input[type="range"] { 
+            width: 100%; 
+            accent-color: var(--accent-color);
+        }
+
+        select, input[type="number"] {
+            width: 100%;
+            padding: 8px;
+            background-color: var(--card-bg);
+            color: white;
+            border: 1px solid #555;
+            border-radius: 4px;
+            box-sizing: border-box;
+            margin-bottom: 10px;
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .metric-card {
+            background-color: var(--card-bg);
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid #333;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .metric-label {
+            font-size: 13px;
+            color: #aaa;
+            margin-bottom: 5px;
+        }
+
+        .metric-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--accent-color);
+        }
+        
+        .metric-sub {
+            font-size: 12px;
+            color: #ff5252;
+            margin-top: 5px;
+        }
+        
+        .metric-sub.positive {
+            color: #69f0ae;
+        }
+
+        .plots-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .plot-container {
+            width: 100%;
+            height: 500px;
+            background-color: var(--card-bg);
+            border-radius: 8px;
+            border: 1px solid #333;
+        }
+
+        .radio-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .radio-group label {
+            display: flex;
+            justify-content: flex-start;
+            align-items: center;
+            font-weight: normal;
+        }
+        
+        .radio-group input {
+            margin-right: 10px;
+            accent-color: var(--accent-color);
+        }
+
+        .info-box {
+            background-color: rgba(0, 229, 255, 0.1);
+            border-left: 4px solid var(--accent-color);
+            padding: 12px;
+            margin-top: 15px;
+            font-size: 14px;
+            border-radius: 0 4px 4px 0;
+        }
+        
+        .divider {
+            height: 1px;
+            background-color: var(--border-color);
+            margin: 20px 0;
+        }
+
+        /* Value display next to slider */
+        .slider-header {
+            display: flex;
+            justify-content: space-between;
+        }
+        .slider-val {
+            color: var(--accent-color);
+            font-weight: bold;
+        }
+        
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <h2>1. Array Geometry & Physical Settings</h2>
+    
+    <div class="control-group">
+        <div class="slider-header"><label>Number of Elements (Nx)</label><span class="slider-val" id="val-nx">8</span></div>
+        <input type="range" id="nx" min="1" max="32" step="1" value="8">
+        
+        <div class="slider-header"><label>Number of Elements (Ny)</label><span class="slider-val" id="val-ny">8</span></div>
+        <input type="range" id="ny" min="1" max="32" step="1" value="8">
+    </div>
+
+    <div class="control-group">
+        <h3>📐 Amplitude Tapering</h3>
+        <div class="radio-group">
+            <label><input type="radio" name="tapering" value="uniform" checked> Uniform (0 dB)</label>
+            <label><input type="radio" name="tapering" value="taylor"> Taylor Window (Approx)</label>
+        </div>
+        
+        <div id="taylor-settings" class="hidden">
+            <div class="slider-header"><label>Taylor Target SLL (dBc)</label><span class="slider-val" id="val-sll">30.0</span></div>
+            <input type="range" id="sll" min="15.0" max="45.0" step="1.0" value="30.0">
+        </div>
+        
+        <div class="info-box" id="tapering-info">
+            💡 Tapering Efficiency: <strong>0.00 dB</strong> loss
+        </div>
+    </div>
+
+    <div class="control-group">
+        <h3>📐 Antenna Element Physics</h3>
+        <div class="slider-header"><label>Element Spacing (d / λ)</label><span class="slider-val" id="val-d">0.5</span></div>
+        <input type="range" id="d_lambda" min="0.2" max="1.0" step="0.05" value="0.5">
+        
+        <label>Antenna Element Type</label>
+        <select id="elem_type">
+            <option value="iso">Isotropic (Ideal Omni)</option>
+            <option value="cos" selected>Microstrip Patch (cos θ)</option>
+            <option value="cos2">High-Directivity Patch (cos² θ)</option>
+        </select>
+        
+        <div class="slider-header"><label>Single Element Peak Gain (dBi)</label><span class="slider-val" id="val-gain">5.0</span></div>
+        <input type="range" id="elem_gain" min="0.0" max="10.0" step="0.5" value="5.0">
+    </div>
+
+    <div class="control-group">
+        <h3>🔌 Passive Component Losses</h3>
+        <div class="slider-header"><label>T/R Switch Loss (dB)</label><span class="slider-val" id="val-sw">1.5</span></div>
+        <input type="range" id="tr_il" min="0.0" max="5.0" step="0.1" value="1.5">
+        
+        <div class="slider-header"><label>Phase Shifter IL (dB)</label><span class="slider-val" id="val-ps">4.0</span></div>
+        <input type="range" id="ps_il" min="0.0" max="10.0" step="0.5" value="4.0">
+        
+        <div class="slider-header"><label>Splitter/Combiner Loss (dB)</label><span class="slider-val" id="val-split">0.5</span></div>
+        <input type="range" id="split_il" min="0.0" max="3.0" step="0.1" value="0.5">
+    </div>
+
+    <div class="control-group">
+        <h2>2. Beam Steering Control</h2>
+        <div class="radio-group">
+            <label><input type="radio" name="steer_mode" value="continuous" checked> Continuous Physical Angle</label>
+            <label><input type="radio" name="steer_mode" value="codebook"> 5G NR DFT Codebook (Type I)</label>
+        </div>
+        
+        <div id="continuous-settings">
+            <div class="slider-header"><label>Target Zenith (θ, 0~90°)</label><span class="slider-val" id="val-theta">30</span></div>
+            <input type="range" id="theta_0" min="0" max="90" step="1" value="30">
+            
+            <div class="slider-header"><label>Target Azimuth (φ, -180~180°)</label><span class="slider-val" id="val-phi">45</span></div>
+            <input type="range" id="phi_0" min="-180" max="180" step="5" value="45">
+        </div>
+        
+        <div id="codebook-settings" class="hidden">
+            <div style="display:flex; gap:10px;">
+                <div style="flex:1;">
+                    <label>O1</label>
+                    <select id="o1">
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="4" selected>4</option>
+                    </select>
+                </div>
+                <div style="flex:1;">
+                    <label>O2</label>
+                    <select id="o2">
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="4" selected>4</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="slider-header"><label>Beam Index m</label><span class="slider-val" id="val-m">0</span></div>
+            <input type="range" id="m_idx" min="-16" max="16" step="1" value="0">
+            
+            <div class="slider-header"><label>Beam Index n</label><span class="slider-val" id="val-n">0</span></div>
+            <input type="range" id="n_idx" min="-16" max="16" step="1" value="0">
+        </div>
+    </div>
+    
+    <div class="control-group">
+        <h3>⚙️ RFIC Phase Shifter Resolution</h3>
+        <select id="ps_bits">
+            <option value="ideal">Ideal</option>
+            <option value="6">6 bits</option>
+            <option value="5" selected>5 bits</option>
+            <option value="3">3 bits</option>
+        </select>
+    </div>
+
+    <div class="control-group">
+        <h2>Link Direction</h2>
+        <div class="radio-group">
+            <label><input type="radio" name="link_mode" value="tx" checked> Tx Mode (Transmit)</label>
+            <label><input type="radio" name="link_mode" value="rx"> Rx Mode (Receive)</label>
+        </div>
+        
+        <div id="tx-settings">
+            <label>PA Architecture:</label>
+            <select id="pa_arch">
+                <option value="dist" selected>Distributed PA</option>
+                <option value="cent">Centralized PA</option>
+            </select>
+            <label>System Input Power (dBm)</label>
+            <input type="number" id="feed_pwr" value="0.0" step="0.5">
+            <label>PA Gain (dB)</label>
+            <input type="number" id="pa_gain" value="15.0" step="0.5">
+        </div>
+    </div>
+</div>
+
+<div class="main">
+    <h1>🛰️ 3D Active mmWave TRX Array Simulator</h1>
+    <p>Comprehensive 5G mmWave TDD System Simulator: Integrating RFIC Non-idealities, <strong>5G NR Codebooks</strong>, <strong>Pattern Multiplication</strong>, and <strong>2D Tapering</strong>.</p>
+    
+    <div class="divider"></div>
+    
+    <!-- Tx/Rx Metrics Headers will be injected here -->
+    <h2 id="link-title">📊 Tx Link Budget (with 2D Tapering Compensation)</h2>
+    
+    <!-- Rx Settings (Inline in Main like Python app) -->
+    <div id="rx-settings-inline" class="metrics-grid hidden">
+        <div>
+            <label>LNA Architecture:</label>
+            <select id="rx_arch">
+                <option value="dist" selected>Distributed LNA</option>
+                <option value="cent">Centralized LNA</option>
+            </select>
+        </div>
+        <div>
+            <label>Channel BW (MHz)</label>
+            <input type="number" id="bw" value="50.0" step="10">
+        </div>
+        <div>
+            <label>LNA Gain (dB)</label>
+            <input type="number" id="lna_gain" value="20.0" step="1">
+        </div>
+        <div>
+            <label>LNA NF (dB)</label>
+            <input type="number" id="lna_nf" value="1.5" step="0.1">
+        </div>
+        <div>
+            <label>Required SNR (dB)</label>
+            <input type="number" id="snr_req" value="1.5" step="0.5">
+        </div>
+    </div>
+
+    <div class="metrics-grid" id="metrics-container">
+        <!-- Metrics generated by JS -->
+    </div>
+    
+    <div class="divider"></div>
+
+    <div class="plots-grid">
+        <div class="plot-container" id="plot-3d"></div>
+        <div class="plot-container" id="plot-2d"></div>
+    </div>
+</div>
+
+<script>
+    // --- Helper Math Functions ---
+    // Approximating Taylor Window using a Cosine-sum series for simplicity in JS
+    // For nbar=4 and standard SLLs, a Blackman-like or Hamming-like window can approximate it.
+    // Here we use a Chebyshev window generator approximation.
+    function exactTaylorWindow(N, atten_dB, nbar=4) {
+        if (N === 1) return [1.0];
+        let B = Math.pow(10, atten_dB / 20);
+        let A = Math.acosh(B) / Math.PI;
+        let s2 = (nbar * nbar) / (A * A + Math.pow(nbar - 0.5, 2));
+        
+        let Fm = new Array(nbar - 1);
+        for (let m = 1; m < nbar; m++) {
+            let num = 1.0;
+            let den = 1.0;
+            for (let i = 1; i < nbar; i++) {
+                num *= (1 - (m * m) / (s2 * (A * A + Math.pow(i - 0.5, 2))));
+                if (i !== m) {
+                    den *= (1 - (m * m) / (i * i));
+                }
+            }
+            Fm[m - 1] = Math.pow(-1, m + 1) * num / (2 * den);
+        }
+        
+        let w = new Array(N);
+        for (let n = 0; n < N; n++) {
+            let sum = 0;
+            for (let m = 1; m < nbar; m++) {
+                sum += Fm[m - 1] * Math.cos(2 * Math.PI * m * (n - N / 2 + 0.5) / N);
+            }
+            w[n] = 1 + 2 * sum;
+        }
+        return w;
+    }
+
+    // Exact Taylor Window matching scipy.signal.windows.taylor(nbar=4)
+    function get1DWindow(N, mode, sll) {
+        if (mode === 'uniform' || N === 1) return Array(N).fill(1.0);
+        return exactTaylorWindow(N, sll, 4); 
+    }
+
+    // UI Elements
+    const els = {
+        nx: document.getElementById('nx'), val_nx: document.getElementById('val-nx'),
+        ny: document.getElementById('ny'), val_ny: document.getElementById('val-ny'),
+        tapering: document.getElementsByName('tapering'),
+        sll: document.getElementById('sll'), val_sll: document.getElementById('val-sll'),
+        taylor_settings: document.getElementById('taylor-settings'),
+        tapering_info: document.getElementById('tapering-info'),
+        d_lambda: document.getElementById('d_lambda'), val_d: document.getElementById('val-d'),
+        elem_type: document.getElementById('elem_type'),
+        elem_gain: document.getElementById('elem_gain'), val_gain: document.getElementById('val-gain'),
+        tr_il: document.getElementById('tr_il'), val_sw: document.getElementById('val-sw'),
+        ps_il: document.getElementById('ps_il'), val_ps: document.getElementById('val-ps'),
+        split_il: document.getElementById('split_il'), val_split: document.getElementById('val-split'),
+        steer_mode: document.getElementsByName('steer_mode'),
+        cont_settings: document.getElementById('continuous-settings'),
+        code_settings: document.getElementById('codebook-settings'),
+        theta_0: document.getElementById('theta_0'), val_theta: document.getElementById('val-theta'),
+        phi_0: document.getElementById('phi_0'), val_phi: document.getElementById('val-phi'),
+        o1: document.getElementById('o1'), o2: document.getElementById('o2'),
+        m_idx: document.getElementById('m_idx'), val_m: document.getElementById('val-m'),
+        n_idx: document.getElementById('n_idx'), val_n: document.getElementById('val-n'),
+        ps_bits: document.getElementById('ps_bits'),
+        link_mode: document.getElementsByName('link_mode'),
+        tx_settings: document.getElementById('tx-settings'),
+        rx_settings: document.getElementById('rx-settings-inline'),
+        pa_arch: document.getElementById('pa_arch'),
+        feed_pwr: document.getElementById('feed_pwr'),
+        pa_gain: document.getElementById('pa_gain'),
+        rx_arch: document.getElementById('rx_arch'),
+        bw: document.getElementById('bw'),
+        lna_gain: document.getElementById('lna_gain'),
+        lna_nf: document.getElementById('lna_nf'),
+        snr_req: document.getElementById('snr_req'),
+        link_title: document.getElementById('link-title'),
+        metrics: document.getElementById('metrics-container')
+    };
+
+    // Update value displays
+    const updateLabels = () => {
+        els.val_nx.innerText = els.nx.value;
+        els.val_ny.innerText = els.ny.value;
+        els.val_sll.innerText = els.sll.value;
+        els.val_d.innerText = els.d_lambda.value;
+        els.val_gain.innerText = els.elem_gain.value;
+        els.val_sw.innerText = els.tr_il.value;
+        els.val_ps.innerText = els.ps_il.value;
+        els.val_split.innerText = els.split_il.value;
+        els.val_theta.innerText = els.theta_0.value;
+        els.val_phi.innerText = els.phi_0.value;
+        els.val_m.innerText = els.m_idx.value;
+        els.val_n.innerText = els.n_idx.value;
+        
+        let o1_val = parseInt(els.o1.value);
+        let o2_val = parseInt(els.o2.value);
+        let nx_val = parseInt(els.nx.value);
+        let ny_val = parseInt(els.ny.value);
+        
+        els.m_idx.min = -Math.floor(nx_val * o1_val / 2);
+        els.m_idx.max = Math.floor(nx_val * o1_val / 2);
+        els.n_idx.min = -Math.floor(ny_val * o2_val / 2);
+        els.n_idx.max = Math.floor(ny_val * o2_val / 2);
+    };
+
+    // Toggle logic
+    const toggleSections = () => {
+        let isTaylor = Array.from(els.tapering).find(r => r.checked).value === 'taylor';
+        els.taylor_settings.classList.toggle('hidden', !isTaylor);
+        
+        let isCodebook = Array.from(els.steer_mode).find(r => r.checked).value === 'codebook';
+        els.cont_settings.classList.toggle('hidden', isCodebook);
+        els.code_settings.classList.toggle('hidden', !isCodebook);
+        
+        let isTx = Array.from(els.link_mode).find(r => r.checked).value === 'tx';
+        els.tx_settings.classList.toggle('hidden', !isTx);
+        els.rx_settings.classList.toggle('hidden', isTx);
+        els.link_title.innerText = isTx ? "📊 Tx Link Budget (with 2D Tapering Compensation)" : "🎧 Rx Noise & Sensitivity Analysis (with 2D Tapering Compensation)";
+    };
+
+    // Main Simulation Function
+    function runSimulation() {
+        // 1. Read Inputs
+        const Nx = parseInt(els.nx.value);
+        const Ny = parseInt(els.ny.value);
+        const N_total = Nx * Ny;
+        const taperMode = Array.from(els.tapering).find(r => r.checked).value;
+        const taylorSll = parseFloat(els.sll.value);
+        
+        const d_lambda = parseFloat(els.d_lambda.value);
+        const elemType = els.elem_type.value; // 'iso', 'cos', 'cos2'
+        const elemGain = parseFloat(els.elem_gain.value);
+        
+        const tr_il = parseFloat(els.tr_il.value);
+        const ps_il = parseFloat(els.ps_il.value);
+        const split_il = parseFloat(els.split_il.value);
+        
+        const steerMode = Array.from(els.steer_mode).find(r => r.checked).value;
+        const psBits = els.ps_bits.value === 'ideal' ? null : parseInt(els.ps_bits.value);
+        const isTx = Array.from(els.link_mode).find(r => r.checked).value === 'tx';
+
+        // 2. Generate Tapering Matrix
+        let wx = get1DWindow(Nx, taperMode, taylorSll);
+        let wy = get1DWindow(Ny, taperMode, taylorSll);
+        let taperMatrix = [];
+        let sum_w = 0, sum_w2 = 0;
+        
+        for (let i = 0; i < Nx; i++) {
+            taperMatrix[i] = [];
+            for (let j = 0; j < Ny; j++) {
+                let w = wx[i] * wy[j];
+                taperMatrix[i][j] = w;
+                sum_w += w;
+                sum_w2 += w * w;
+            }
+        }
+        
+        let taperLossDb = 10 * Math.log10((sum_w * sum_w) / (N_total * sum_w2));
+        els.tapering_info.innerHTML = `💡 Tapering Efficiency: <strong>${taperLossDb.toFixed(2)} dB</strong> loss`;
+
+        // 3. Beam Steering Logic
+        let theta_0 = 0, phi_0 = 0;
+        let idealPhaseMatrix = [];
+        const kd = 2 * Math.PI * d_lambda;
+
+        if (steerMode === 'continuous') {
+            theta_0 = parseFloat(els.theta_0.value);
+            phi_0 = parseFloat(els.phi_0.value);
+            let px = Math.sin(theta_0 * Math.PI / 180) * Math.cos(phi_0 * Math.PI / 180);
+            let py = Math.sin(theta_0 * Math.PI / 180) * Math.sin(phi_0 * Math.PI / 180);
+            for (let i = 0; i < Nx; i++) {
+                idealPhaseMatrix[i] = [];
+                for (let j = 0; j < Ny; j++) {
+                    idealPhaseMatrix[i][j] = -(i * kd * px + j * kd * py);
+                }
+            }
+        } else {
+            let o1 = parseInt(els.o1.value);
+            let o2 = parseInt(els.o2.value);
+            let m = parseInt(els.m_idx.value);
+            let n = parseInt(els.n_idx.value);
+            for (let i = 0; i < Nx; i++) {
+                idealPhaseMatrix[i] = [];
+                for (let j = 0; j < Ny; j++) {
+                    idealPhaseMatrix[i][j] = -2 * Math.PI * ((i * m)/(Nx * o1) + (j * n)/(Ny * o2));
+                }
+            }
+            let u = 2 * m / (Nx * o1);
+            let v = 2 * n / (Ny * o2);
+            let sin_t = Math.sqrt(u*u + v*v);
+            if (sin_t <= 1.0) {
+                theta_0 = Math.asin(sin_t) * 180 / Math.PI;
+                phi_0 = Math.atan2(v, u) * 180 / Math.PI;
+            } else {
+                theta_0 = 89.9;
+                phi_0 = 0;
+            }
+        }
+
+        // 4. RFIC Quantization
+        let appliedPhaseShifts = [];
+        let px_eval = Math.sin(theta_0 * Math.PI / 180) * Math.cos(phi_0 * Math.PI / 180);
+        let py_eval = Math.sin(theta_0 * Math.PI / 180) * Math.sin(phi_0 * Math.PI / 180);
+        
+        let af_target_real = 0, af_target_imag = 0;
+        
+        for (let i = 0; i < Nx; i++) {
+            appliedPhaseShifts[i] = [];
+            for (let j = 0; j < Ny; j++) {
+                let idealShift = idealPhaseMatrix[i][j];
+                let actualShift = idealShift;
+                if (psBits !== null) {
+                    let step = 2 * Math.PI / Math.pow(2, psBits);
+                    actualShift = Math.round(idealShift / step) * step;
+                }
+                appliedPhaseShifts[i][j] = actualShift;
+                
+                let target_phase = i * kd * px_eval + j * kd * py_eval;
+                let total_phase = target_phase + actualShift;
+                af_target_real += taperMatrix[i][j] * Math.cos(total_phase);
+                af_target_imag += taperMatrix[i][j] * Math.sin(total_phase);
+            }
+        }
+        
+        let af_target_norm = Math.sqrt(af_target_real**2 + af_target_imag**2) / sum_w;
+        let quantization_loss_db = 20 * Math.log10(af_target_norm + 1e-12);
+
+        // Power-based scan loss
+        let EF_power = 1.0;
+        if (elemType === 'cos2') EF_power = Math.pow(Math.max(0, Math.cos(theta_0 * Math.PI / 180)), 2);
+        else if (elemType === 'cos') EF_power = Math.max(0, Math.cos(theta_0 * Math.PI / 180));
+        
+        let scan_loss_db = theta_0 < 89 ? -10 * Math.log10(EF_power + 1e-12) : 40.0;
+        
+        let split_stages = N_total > 1 ? Math.log2(N_total) : 0;
+        let backend_passive_loss_db = (split_stages * split_il) + ps_il;
+        let array_spatial_gain_dbi = 10 * Math.log10(N_total) + elemGain - scan_loss_db + quantization_loss_db + taperLossDb;
+
+        // 5. Update Metrics UI
+        els.metrics.innerHTML = '';
+        if (isTx) {
+            let pa_arch = els.pa_arch.value;
+            let feed_pwr = parseFloat(els.feed_pwr.value);
+            let pa_gain = parseFloat(els.pa_gain.value);
+            let pa_label, pa_val, pwr_antenna;
+            
+            if (pa_arch === 'dist') {
+                let pwr_before = feed_pwr - (10 * Math.log10(N_total) + backend_passive_loss_db);
+                let pout_per = pwr_before + pa_gain;
+                pwr_antenna = pout_per - tr_il;
+                pa_label = "Per-PA Pout";
+                pa_val = pout_per;
+            } else {
+                let pout_cent = feed_pwr + pa_gain;
+                pwr_antenna = pout_cent - (10 * Math.log10(N_total) + backend_passive_loss_db) - tr_il;
+                pa_label = "Central PA Pout";
+                pa_val = pout_cent;
+            }
+            let total_conducted = pwr_antenna + 10 * Math.log10(N_total);
+            let eirp = total_conducted + array_spatial_gain_dbi;
+
+            els.metrics.innerHTML = `
+                <div class="metric-card"><div class="metric-label">${pa_label}</div><div class="metric-value">${pa_val.toFixed(1)} dBm</div></div>
+                <div class="metric-card"><div class="metric-label">Tapering Efficiency</div><div class="metric-value">${taperLossDb.toFixed(2)} dB</div><div class="metric-sub positive">Less is better</div></div>
+                <div class="metric-card"><div class="metric-label">Array Gain (dBi)</div><div class="metric-value">${array_spatial_gain_dbi.toFixed(2)}</div></div>
+                <div class="metric-card"><div class="metric-label">Target EIRP</div><div class="metric-value">${eirp.toFixed(1)} dBm</div></div>
+            `;
+        } else {
+            let rx_arch = els.rx_arch.value;
+            let bw = parseFloat(els.bw.value);
+            let lna_gain = parseFloat(els.lna_gain.value);
+            let lna_nf = parseFloat(els.lna_nf.value);
+            let snr_req = parseFloat(els.snr_req.value);
+            
+            let f_lna = Math.pow(10, lna_nf / 10);
+            let g_lna = Math.pow(10, lna_gain / 10);
+            let f_sw = Math.pow(10, tr_il / 10);
+            let g_sw = Math.pow(10, -tr_il / 10);
+            let f_pass = Math.pow(10, backend_passive_loss_db / 10);
+            let f_cascaded;
+            
+            if (rx_arch === 'dist') {
+                f_cascaded = f_sw + (f_lna - 1) / g_sw + (f_pass - 1) / (g_sw * g_lna);
+            } else {
+                let tot_loss = tr_il + backend_passive_loss_db;
+                let f_front = Math.pow(10, tot_loss / 10);
+                let g_front = Math.pow(10, -tot_loss / 10);
+                f_cascaded = f_front + (f_lna - 1) / g_front;
+            }
+            
+            let nf_casc = 10 * Math.log10(f_cascaded);
+            let kTB = -174 + 10 * Math.log10(bw * 1e6);
+            let cond_sens = kTB + nf_casc + snr_req;
+            let eis = cond_sens - array_spatial_gain_dbi;
+            
+            let taperPenalty = taperLossDb < 0 ? (-taperLossDb).toFixed(2) + " dB Penalty" : "0.00 dB";
+
+            els.metrics.innerHTML = `
+                <div class="metric-card"><div class="metric-label">Thermal Noise (kTB)</div><div class="metric-value">${kTB.toFixed(1)} dBm</div></div>
+                <div class="metric-card"><div class="metric-label">Cascaded System NF</div><div class="metric-value">${nf_casc.toFixed(2)} dB</div></div>
+                <div class="metric-card"><div class="metric-label">Conducted Sensitivity</div><div class="metric-value">${cond_sens.toFixed(2)} dBm</div></div>
+                <div class="metric-card"><div class="metric-label">Target EIS</div><div class="metric-value">${eis.toFixed(2)} dBm</div><div class="metric-sub">${taperPenalty}</div></div>
+            `;
+        }
+
+        // 6. Generate 3D & 2D Patterns
+        renderPlots(Nx, Ny, N_total, kd, taperMatrix, appliedPhaseShifts, sum_w, elemType, phi_0, elemGain, quantization_loss_db, taperLossDb, taperMode);
+    }
+
+    function renderPlots(Nx, Ny, N_total, kd, taperMatrix, appliedPhaseShifts, sum_w, elemType, phi_0, elemGain, quantLoss, taperLoss, taperMode) {
+        let baseline_gain = 10 * Math.log10(N_total) + elemGain + quantLoss + taperLoss;
+
+        // --- 2D Plot Generation ---
+        let theta_1d = [];
+        let gain_1d = [];
+        let phi_rad = phi_0 * Math.PI / 180;
+        
+        for (let t = -90; t <= 90; t++) {
+            let th = t * Math.PI / 180;
+            theta_1d.push(t);
+            
+            let af_r = 0, af_i = 0;
+            for (let i = 0; i < Nx; i++) {
+                for (let j = 0; j < Ny; j++) {
+                    let sp = i * kd * Math.sin(th)*Math.cos(phi_rad) + j * kd * Math.sin(th)*Math.sin(phi_rad);
+                    let phase = sp + appliedPhaseShifts[i][j];
+                    af_r += taperMatrix[i][j] * Math.cos(phase);
+                    af_i += taperMatrix[i][j] * Math.sin(phase);
+                }
+            }
+            let af_norm = Math.sqrt(af_r**2 + af_i**2) / sum_w;
+            let ef = 1.0;
+            if (elemType === 'cos2') ef = Math.max(0, Math.cos(th));
+            else if (elemType === 'cos') ef = Math.sqrt(Math.max(0, Math.cos(th)));
+            
+            let pat = af_norm * ef;
+            let gain = baseline_gain + 20 * Math.log10(pat + 1e-12);
+            gain_1d.push(gain);
+        }
+
+        let trace2d = {
+            x: theta_1d, y: gain_1d, type: 'scatter', mode: 'lines',
+            line: {color: '#00e5ff', width: 3}, fill: 'tozeroy', fillcolor: 'rgba(0, 229, 255, 0.1)',
+            name: `Azimuth φ=${phi_0.toFixed(1)}°`
+        };
+
+        Plotly.newPlot('plot-2d', [trace2d], {
+            title: `2D Elevation Cut (Azimuth φ = ${Math.round(phi_0)}°)`,
+            xaxis: {title: "Scanning Angle θ (degrees)", range: [-90, 90], dtick: 30, gridcolor: '#333'},
+            yaxis: {title: "Gain (dBi)", range: [baseline_gain - 40, baseline_gain + 5], gridcolor: '#333'},
+            paper_bgcolor: '#1e1e1e', plot_bgcolor: '#1e1e1e', font: {color: '#fff'},
+            margin: {l: 50, r: 20, t: 50, b: 50}
+        }, {responsive: true});
+
+        // --- 3D Plot Generation (Coarse resolution for performance) ---
+        let x3 = [], y3 = [], z3 = [], c3 = [];
+        let n_pts = 60; // Resolution
+        
+        for (let i = 0; i < n_pts; i++) {
+            let th = (i / (n_pts-1)) * (Math.PI / 2); // 0 to pi/2
+            x3[i] = []; y3[i] = []; z3[i] = []; c3[i] = [];
+            for (let j = 0; j < n_pts * 2; j++) {
+                let ph = (j / (n_pts*2-1)) * 2 * Math.PI - Math.PI; // -pi to pi
+                
+                let af_r = 0, af_i = 0;
+                for (let nx = 0; nx < Nx; nx++) {
+                    for (let ny = 0; ny < Ny; ny++) {
+                        let sp = nx * kd * Math.sin(th)*Math.cos(ph) + ny * kd * Math.sin(th)*Math.sin(ph);
+                        let phase = sp + appliedPhaseShifts[nx][ny];
+                        af_r += taperMatrix[nx][ny] * Math.cos(phase);
+                        af_i += taperMatrix[nx][ny] * Math.sin(phase);
+                    }
+                }
+                let af_norm = Math.sqrt(af_r**2 + af_i**2) / sum_w;
+                let ef = 1.0;
+                if (elemType === 'cos2') ef = Math.max(0, Math.cos(th));
+                else if (elemType === 'cos') ef = Math.sqrt(Math.max(0, Math.cos(th)));
+                
+                let pat = af_norm * ef;
+                let gain = baseline_gain + 20 * Math.log10(pat + 1e-12);
+                
+                let r = pat;
+                x3[i][j] = r * Math.sin(th) * Math.cos(ph);
+                y3[i][j] = r * Math.sin(th) * Math.sin(ph);
+                z3[i][j] = r * Math.cos(th);
+                c3[i][j] = gain;
+            }
+        }
+
+        let trace3d = {
+            x: x3, y: y3, z: z3, surfacecolor: c3,
+            type: 'surface', colorscale: 'Jet',
+            cmin: baseline_gain - 40, cmax: baseline_gain
+        };
+
+        let title3d = taperMode === 'taylor' ? "3D Radiation Pattern - Taylor Approx Enabled" : "3D Radiation Pattern - Uniform Array";
+        
+        Plotly.newPlot('plot-3d', [trace3d], {
+            title: title3d,
+            scene: {
+                xaxis: {title: 'X', range: [-1, 1], showbackground: false},
+                yaxis: {title: 'Y', range: [-1, 1], showbackground: false},
+                zaxis: {title: 'Z', range: [0, 1], showbackground: false},
+                aspectmode: 'manual', aspectratio: {x: 1, y: 1, z: 0.5},
+                camera: {eye: {x: 1.5, y: 1.5, z: 0.8}}
+            },
+            paper_bgcolor: '#1e1e1e', font: {color: '#fff'},
+            margin: {l: 0, r: 0, t: 40, b: 0}
+        }, {responsive: true});
+    }
+
+    // Attach Event Listeners
+    const inputs = document.querySelectorAll('input, select');
+    inputs.forEach(input => {
+        input.addEventListener('input', () => {
+            updateLabels();
+            toggleSections();
+        });
+        input.addEventListener('change', runSimulation);
+    });
+
+    // Init
+    updateLabels();
+    toggleSections();
+    runSimulation();
+</script>
+
+</body>
+</html>
